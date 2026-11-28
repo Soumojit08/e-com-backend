@@ -3,6 +3,7 @@ import dotenv from "dotenv";
 import figlet from "figlet";
 import { clerkMiddleware } from "@clerk/express";
 import cors from "cors";
+import path from "node:path";
 
 dotenv.config();
 
@@ -18,6 +19,7 @@ app.use(clerkMiddleware());
 app.use("/api/webhooks", webHookRoutes);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use("/uploads", express.static(path.resolve(process.cwd(), "public", "uploads")));
 
 //Routes
 app.use("/api", dataRoutes);

@@ -1,8 +1,34 @@
 import express from "express";
+import multer from "multer";
+import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
 import controllers from "../controllers/index.controller.js";
 import requireAuth from "../middlewares/requireAuth.js";
 
 const router = express.Router();
+const uploadDirectory = path.resolve(process.cwd(), "public", "uploads");
+
+fs.mkdirSync(uploadDirectory, { recursive: true });
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, callback) =>
+      callback(null, uploadDirectory),
+    filename: (_req, file, callback) => {
+      const extension = path.extname(file.originalname).toLowerCase();
+      callback(null, `${randomUUID()}${extension}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, callback) => {
+    if (!file.mimetype.startsWith("image/")) {
+      callback(new Error("Only image files are allowed"));
+      return;
+    }
+    callback(null, true);
+  },
+});
 
 router.get("/data-health", (req, res) => {
   res.send("data route is healthy");
@@ -14,7 +40,12 @@ router.get("/get-product", controllers.GetProductData);
 router.get("/get-product/:id", controllers.GetProductById);
 
 //post product
-router.post("/add-product", requireAuth, controllers.AddProduct);
+router.post(
+  "/add-product",
+  requireAuth,
+  upload.single("image"),
+  controllers.AddProduct,
+);
 
 // cart routes
 router.get("/cart", requireAuth, controllers.GetCartData);
