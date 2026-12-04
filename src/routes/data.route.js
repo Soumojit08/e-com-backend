@@ -5,6 +5,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import controllers from "../controllers/index.controller.js";
 import requireAuth from "../middlewares/requireAuth.js";
+import requireAdmin from "../middlewares/requireAdmin.js";
 
 const router = express.Router();
 const uploadDirectory = path.resolve(process.cwd(), "public", "uploads");
@@ -43,6 +44,7 @@ router.get("/get-product/:id", controllers.GetProductById);
 router.post(
   "/add-product",
   requireAuth,
+  requireAdmin,
   upload.single("image"),
   controllers.AddProduct,
 );
