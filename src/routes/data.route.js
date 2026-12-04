@@ -8,6 +8,7 @@ import { adminOrders, receiveCodPayment, updateOrderStatus } from "../controller
 import controllers from "../controllers/index.controller.js";
 import requireAuth from "../middlewares/requireAuth.js";
 import requireAdmin from "../middlewares/requireAdmin.js";
+import { adminAnalytics } from "../controllers/order/adminAnalytics.controller.js";
 
 const router = express.Router();
 const uploadDirectory = path.resolve(process.cwd(), "public", "uploads");
@@ -52,6 +53,7 @@ router.post(
 );
 
 router.get("/admin/orders", requireAuth, requireAdmin, adminOrders);
+router.get("/admin/analytics", requireAuth, requireAdmin, adminAnalytics);
 router.patch("/admin/orders/:orderId/status", requireAuth, requireAdmin, updateOrderStatus);
 router.patch("/admin/orders/:orderId/payment-received", requireAuth, requireAdmin, receiveCodPayment);
 

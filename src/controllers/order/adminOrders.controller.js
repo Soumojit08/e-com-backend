@@ -1,7 +1,6 @@
-﻿import { Prisma } from "@prisma/client";
+﻿import { allOrderGroups, summarizeOrders } from "./orderSummary.js";
 import prisma from "../../lib/prisma.js";
 
-const collected = new Set(["paid", "captured", "partially refunded", "partially_refunded"]);
 const nextStatuses = new Map([
   ["placed", ["Processing", "Cancelled"]],
   ["pending", ["Processing", "Cancelled"]],
@@ -23,24 +22,6 @@ const orderFields = {
   order_id: true, createdAt: true, status: true, total: true, paymentStatus: true,
   paymentMethod: true, refundedAmount: true, user: { select: { name: true } },
 };
-
-export function summarizeOrders(groups) {
-  const counts = { total: 0, pending: 0, processing: 0, shipped: 0, delivered: 0, cancelled: 0 };
-  let net = new Prisma.Decimal(0);
-  let unreconciled = 0;
-  for (const group of groups) {
-    const count = group._count._all;
-    const status = group.status.trim().toLowerCase();
-    const bucket = status === "placed" ? "pending" : status === "canceled" ? "cancelled" : status;
-    counts.total += count;
-    if (["pending", "processing", "shipped", "delivered", "cancelled"].includes(bucket)) counts[bucket] += count;
-    if (collected.has(group.paymentStatus.trim().toLowerCase())) {
-      net = net.plus(group._sum.total ?? 0).minus(group._sum.refundedAmount ?? 0);
-      unreconciled += count - group._count.refundedAmount;
-    }
-  }
-  return { ...counts, netRevenue: unreconciled ? null : net.toFixed(2), unreconciled };
-}
 
 function csvCell(value) {
   let text = String(value ?? "");
@@ -66,10 +47,7 @@ export async function adminOrders(req, res, next) {
       return res.attachment("orders.csv").type("text/csv").send("\uFEFF" + [header, ...lines].map(row => row.map(csvCell).join(",")).join("\r\n"));
     }
     const [groups, orders, matched] = await prisma.$transaction([
-      prisma.order.groupBy({
-        by: ["status", "paymentStatus"], _count: { _all: true, refundedAmount: true },
-        _sum: { total: true, refundedAmount: true },
-      }),
+      allOrderGroups(prisma),
       prisma.order.findMany({
         ...query, skip: (page - 1) * 25, take: 25,
         select: {
