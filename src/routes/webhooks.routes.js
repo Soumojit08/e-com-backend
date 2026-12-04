@@ -1,8 +1,11 @@
+import { razorpayRefundWebhook } from "../controllers/payment/refunds.js";
 import express from "express";
 import { verifyWebhook } from "@clerk/express/webhooks";
 import prisma from "../lib/prisma.js";
 
 const router = express.Router();
+
+router.post("/razorpay", express.raw({ type: "application/json" }), razorpayRefundWebhook);
 
 router.post(
   "/clerk",

@@ -61,6 +61,7 @@ export const persistCheckoutOrder = async ({
   paymentStatus,
   razorpayOrderId = null,
   expectedAmountPaise,
+  refundedAmount = 0,
 }) =>
   prisma.$transaction(async (tx) => {
     if (razorpayOrderId) {
@@ -122,6 +123,7 @@ export const persistCheckoutOrder = async ({
       status: "Placed",
       paymentStatus,
       paymentMethod,
+      refundedAmount,
       total,
       shippingAddress: {
         name: address.name ?? user.name ?? "User",

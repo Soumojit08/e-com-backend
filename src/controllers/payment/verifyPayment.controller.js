@@ -62,6 +62,8 @@ const verifyRazorpayPayment = async (req, res) => {
       providerOrder.notes?.clerkId !== req.userId ||
       Number(providerOrder.notes?.addressId) !== Number(addressId) ||
       providerOrder.currency !== "INR" ||
+      payment.currency !== "INR" ||
+      Number(payment.amount) !== Number(providerOrder.amount) ||
       payment.order_id !== razorpay_order_id ||
       payment.status !== "captured"
     ) {
@@ -76,6 +78,7 @@ const verifyRazorpayPayment = async (req, res) => {
       addressId,
       paymentMethod: "razorpay",
       paymentStatus: "Paid",
+      refundedAmount: Number(payment.amount_refunded ?? 0) === 0 ? 0 : null,
       razorpayOrderId: razorpay_order_id,
       expectedAmountPaise: providerOrder.amount,
     });

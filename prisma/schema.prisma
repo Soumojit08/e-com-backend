@@ -98,6 +98,7 @@ model Order {
   paymentMethod   String?     @default("razorpay")
   total           Decimal     @default(0) @db.Decimal(10, 2)
   shippingAddress Json?
+  refundedAmount  Decimal?    @db.Decimal(10, 2)
   razorpayOrderId String?     @unique
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt

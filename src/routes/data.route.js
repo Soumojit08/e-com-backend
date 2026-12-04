@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import prisma from "../lib/prisma.js";
+import { adminOrders, receiveCodPayment, updateOrderStatus } from "../controllers/order/adminOrders.controller.js";
 import controllers from "../controllers/index.controller.js";
 import requireAuth from "../middlewares/requireAuth.js";
 import requireAdmin from "../middlewares/requireAdmin.js";
@@ -49,6 +50,10 @@ router.post(
   upload.single("image"),
   controllers.AddProduct,
 );
+
+router.get("/admin/orders", requireAuth, requireAdmin, adminOrders);
+router.patch("/admin/orders/:orderId/status", requireAuth, requireAdmin, updateOrderStatus);
+router.patch("/admin/orders/:orderId/payment-received", requireAuth, requireAdmin, receiveCodPayment);
 
 const adminProducts = express.Router();
 router.use("/admin/products", requireAuth, requireAdmin, adminProducts);
