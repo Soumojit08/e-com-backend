@@ -17,10 +17,11 @@ router.post(
       if (event.type === "user.deleted") {
         const { id } = event.data;
 
-        await prisma.user.delete({
-          where: {
-            clerkId: id,
-          },
+        if (!id) return res.sendStatus(400);
+        // Retain the order owner row for historical purchases.
+        await prisma.user.updateMany({
+          where: { clerkId: id },
+          data: { clerkId: `removed:${id}`, name: null, email: null, phone_no: null, role: "USER" },
         });
 
         return res.status(200).json({

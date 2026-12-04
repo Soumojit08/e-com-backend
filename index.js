@@ -8,6 +8,7 @@ import path from "node:path";
 dotenv.config();
 
 import dataRoutes from "./src/routes/data.route.js";
+import adminUsers from "./src/routes/adminUsers.routes.js";
 import authRoutes from "./src/routes/auth.routes.js";
 import webHookRoutes from "./src/routes/webhooks.routes.js";
 
@@ -23,6 +24,7 @@ app.use("/uploads", express.static(path.resolve(process.cwd(), "public", "upload
 
 //Routes
 app.use("/api", dataRoutes);
+app.use("/api/admin/users", adminUsers);
 app.use("/api/auth", authRoutes);
 
 const PORT = process.env.PORT || 4000;
