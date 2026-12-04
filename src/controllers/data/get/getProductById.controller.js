@@ -5,7 +5,7 @@ const getProductsById = async (req, res) => {
     const productId = Number(req.params.id);
 
     const product = await prisma.products.findUnique({
-      where: { id: productId },
+      where: { id: productId, archived: false },
     });
 
     if (!product) {

@@ -10,6 +10,7 @@ datasource db {
 }
 
 model products {
+  archived       Boolean     @default(false)
   id             Int         @id @default(autoincrement())
   brand          String?
   category       String?

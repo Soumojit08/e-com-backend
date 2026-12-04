@@ -11,6 +11,7 @@ const getCartData = async (req, res) => {
         id: true,
         userId: true,
         cartItems: {
+          where: { product: { archived: false } },
           select: {
             productId: true,
             quantity: true,

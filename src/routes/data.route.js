@@ -3,6 +3,7 @@ import multer from "multer";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import prisma from "../lib/prisma.js";
 import controllers from "../controllers/index.controller.js";
 import requireAuth from "../middlewares/requireAuth.js";
 import requireAdmin from "../middlewares/requireAdmin.js";
@@ -48,6 +49,78 @@ router.post(
   upload.single("image"),
   controllers.AddProduct,
 );
+
+const adminProducts = express.Router();
+router.use("/admin/products", requireAuth, requireAdmin, adminProducts);
+
+const sortableFields = new Set(["id", "name", "category", "price", "rating_count"]);
+
+adminProducts.get("/categories", async (_req, res, next) => {
+  try {
+    const categories = await prisma.products.groupBy({
+      by: ["category"],
+      where: { archived: false, category: { not: null } },
+      orderBy: { category: "asc" },
+    });
+    res.json(categories.map(({ category }) => category).filter((category) => category.trim()));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminProducts.get("/", async (req, res, next) => {
+  const page = Number(req.query.page ?? 1);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1000000) {
+    return res.status(400).json({ msg: "Invalid page" });
+  }
+  const { sort = "id", direction = "desc", search = "", category = "" } = req.query;
+  if (typeof search !== "string" || typeof category !== "string") {
+    return res.status(400).json({ msg: "Invalid product filters" });
+  }
+  if (!sortableFields.has(sort) || !["asc", "desc"].includes(direction)) {
+    return res.status(400).json({ msg: "Invalid product sort" });
+  }
+  const orderBy = sort === "id"
+    ? [{ id: direction }]
+    : [{ [sort]: { sort: direction, nulls: "last" } }, { id: "desc" }];
+  try {
+    const where = { archived: false };
+    if (category) where.category = category;
+    if (search.trim()) {
+      const contains = search.trim().replace(/[\\%_]/g, "\\$&");
+      where.OR = ["name", "brand"].map((field) => ({ [field]: { contains, mode: "insensitive" } }));
+    }
+    const [products, total] = await prisma.$transaction([
+      prisma.products.findMany({ where, orderBy, skip: (page - 1) * 20, take: 20 }),
+      prisma.products.count({ where }),
+    ]);
+    res.json({ products, total });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminProducts.param("id", (req, res, next, id) => {
+  if (!/^\d+$/.test(id) || Number(id) < 1 || Number(id) > 2147483647) {
+    return res.status(400).json({ msg: "Invalid product ID" });
+  }
+  next();
+});
+adminProducts.put("/:id", upload.single("image"), controllers.AddProduct);
+adminProducts.delete("/:id", async (req, res, next) => {
+  const productId = Number(req.params.id);
+  try {
+    await prisma.$transaction([
+      prisma.products.update({ where: { id: productId }, data: { archived: true } }),
+      prisma.cartItem.deleteMany({ where: { productId } }),
+      prisma.wishListItem.deleteMany({ where: { productId } }),
+    ]);
+    res.sendStatus(204);
+  } catch (error) {
+    if (error.code === "P2025") return res.status(404).json({ msg: "Product not found" });
+    next(error);
+  }
+});
 
 // cart routes
 router.get("/cart", requireAuth, controllers.GetCartData);

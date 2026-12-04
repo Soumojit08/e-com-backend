@@ -5,6 +5,7 @@ const getProductData = async (req, res) => {
     const products = await prisma.products.findMany({
       take: 20,
       where: {
+        archived: false,
         price: {
           not: null,
         },

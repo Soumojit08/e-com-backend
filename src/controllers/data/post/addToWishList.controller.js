@@ -16,7 +16,7 @@ const addToWishlist = async (req, res) => {
     // These lookups are independent and can share one database round-trip.
     const [user, product] = await Promise.all([
       prisma.user.findUnique({ where: { clerkId } }),
-      prisma.products.findUnique({ where: { id: productId } }),
+      prisma.products.findUnique({ where: { id: productId, archived: false } }),
     ]);
 
     if (!user) {

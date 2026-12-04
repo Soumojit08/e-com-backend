@@ -13,6 +13,7 @@ export const getCheckoutCart = async (db, clerkId) => {
     where: { user: { clerkId } },
     include: {
       cartItems: {
+        where: { product: { archived: false } },
         include: {
           product: {
             select: { id: true, name: true, price: true },

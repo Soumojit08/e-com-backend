@@ -11,6 +11,7 @@ const getWishList = async (req, res) => {
         id: true,
         userId: true,
         wishListItems: {
+          where: { product: { archived: false } },
           select: {
             productId: true,
             product: {

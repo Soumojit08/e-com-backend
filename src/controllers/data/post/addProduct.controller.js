@@ -1,7 +1,10 @@
+import { unlink } from "node:fs/promises";
 import prisma from "../../../lib/prisma.js";
 import { StatusCodes } from "http-status-codes";
 
 const addProduct = async (req, res) => {
+  const updating = req.params.id !== undefined;
+  let saved = false;
   try {
     const { brand, category, name, price, rating_count } =
       req.body ?? {};
@@ -49,37 +52,33 @@ const addProduct = async (req, res) => {
       });
     }
 
-    if (!req.file) {
+    if (!updating && !req.file) {
       return res.status(StatusCodes.BAD_REQUEST).json({
         success: false,
         msg: "A product image is required",
       });
     }
 
-    const imageUrl = `${req.protocol}://${req.get("host")}/uploads/${req.file.filename}`;
-
-    const productItem = await prisma.products.create({
-      data: {
-        brand,
-        category,
-        name,
-        price: parsedPrice,
-        rating_count: parsedRating,
-        image_url: imageUrl,
-        metadata_specs,
-      },
-    });
-
-    res.status(StatusCodes.CREATED).send({
-      msg: "Product added to database",
-      product: productItem,
+    const data = { name, brand, category, price: parsedPrice, rating_count: parsedRating, metadata_specs };
+    if (req.file) {
+      data.image_url = `${req.protocol}://${req.get("host")}/uploads/${req.file.filename}`;
+    }
+    const product = updating
+      ? await prisma.products.update({ where: { id: Number(req.params.id), archived: false }, data })
+      : await prisma.products.create({ data });
+    saved = true;
+    return res.status(updating ? 200 : 201).json({
+      msg: updating ? "Product updated" : "Product added to database",
+      product,
     });
   } catch (error) {
+    if (error.code === "P2025") return res.status(404).json({ msg: "Product no longer available" });
     res.status(StatusCodes.INTERNAL_SERVER_ERROR).send({
       msg: "Error in creating product",
-      error: error,
     });
     console.log(error);
+  } finally {
+    if (req.file && !saved) await unlink(req.file.path).catch(console.error);
   }
 };
 
