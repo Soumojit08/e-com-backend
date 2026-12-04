@@ -1,6 +1,31 @@
 import { getTopProducts } from "../../order/topProducts.js";
 import prisma from "../../../lib/prisma.js";
 
+function escapeSearch(term) {
+  return term.replace(/[\\%_]/g, "\\$&");
+}
+
+export async function getProductSuggestions(req, res, next) {
+  const raw = req.query.q ?? "";
+  if (typeof raw !== "string" || raw.length > 160) return res.sendStatus(400);
+  const term = raw.trim();
+  if (term.length < 2) return res.json({ data: [] });
+  const prefix = escapeSearch(term) + "%";
+  const contains = "%" + prefix;
+  try {
+    const data = await prisma.$queryRaw`
+      SELECT id, name, category, image_url, price FROM products
+      WHERE archived = false AND price >= 0 AND name IS NOT NULL
+        AND (name ILIKE ${contains} OR brand ILIKE ${contains} OR category ILIKE ${contains})
+      ORDER BY CASE WHEN lower(name) = lower(${term}) THEN 0
+                    WHEN name ILIKE ${prefix} THEN 1
+                    WHEN name ILIKE ${contains} THEN 2 ELSE 3 END,
+               lower(name), id
+      LIMIT 6`;
+    res.json({ data });
+  } catch (error) { next(error); }
+}
+
 export async function getTopPurchasedProduct(_req, res, next) {
   try {
     const ranking = await getTopProducts(prisma);
@@ -26,7 +51,7 @@ const getProductData = async (req, res) => {
   if (category) scope.category = { equals: category, mode: "insensitive" };
   const term = params.get("search")?.trim();
   if (term) {
-    const contains = term.replace(/[\\%_]/g, "\\$&");
+    const contains = escapeSearch(term);
     scope.OR = ["name", "category", "brand"].map(field => ({ [field]: { contains, mode: "insensitive" } }));
   }
   const where = { AND: [scope, { price: { gte: min, lte: max } }] };
