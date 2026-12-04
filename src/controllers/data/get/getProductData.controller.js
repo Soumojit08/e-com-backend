@@ -1,4 +1,17 @@
+import { getTopProducts } from "../../order/topProducts.js";
 import prisma from "../../../lib/prisma.js";
+
+export async function getTopPurchasedProduct(_req, res, next) {
+  try {
+    const ranking = await getTopProducts(prisma);
+    const products = ranking.filter(product => !product.archived && Number(product.price) > 0);
+    res.json({ data: products.map(({ id, name, category, price, image_url }) => ({
+      id, name, category, price, image_url,
+    })) });
+  } catch (error) {
+    next(error);
+  }
+}
 
 const getProductData = async (req, res) => {
   try {

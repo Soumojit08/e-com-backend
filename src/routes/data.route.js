@@ -8,6 +8,7 @@ import { adminOrders, receiveCodPayment, updateOrderStatus } from "../controller
 import controllers from "../controllers/index.controller.js";
 import requireAuth from "../middlewares/requireAuth.js";
 import requireAdmin from "../middlewares/requireAdmin.js";
+import { getTopPurchasedProduct } from "../controllers/data/get/getProductData.controller.js";
 import { adminAnalytics } from "../controllers/order/adminAnalytics.controller.js";
 
 const router = express.Router();
@@ -40,6 +41,7 @@ router.get("/data-health", (req, res) => {
 
 // Get products from db
 router.get("/get-product", controllers.GetProductData);
+router.get("/get-product/top-purchased", getTopPurchasedProduct);
 //get products with id
 router.get("/get-product/:id", controllers.GetProductById);
 

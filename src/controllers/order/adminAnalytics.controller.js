@@ -1,3 +1,4 @@
+import { getTopProducts } from "./topProducts.js";
 import prisma from "../../lib/prisma.js";
 import { allOrderGroups, summarizeOrders } from "./orderSummary.js";
 import { clerkClient } from "@clerk/express";
@@ -17,10 +18,7 @@ export async function adminAnalytics(_req, res, next) {
       prisma.order.findMany({
         orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 3,
         select: { order_id: true, total: true, status: true, user: { select: { name: true } } } }),
-      prisma.$queryRaw`SELECT p.id, p.name, sum(i.quantity)::int AS units
-        FROM "OrderItem" i JOIN "Order" o ON o.id = i.order_id JOIN products p ON p.id = i.product_id
-        WHERE lower(trim(o.status)) NOT IN ('cancelled','canceled')
-        GROUP BY p.id, p.name ORDER BY units DESC, p.id LIMIT 3`,
+      getTopProducts(prisma),
       prisma.products.count({ where: { archived: false } }),
     ], { isolationLevel: "RepeatableRead" }), clerkClient.users.getCount().catch(() => null)]);
     const groups = rows.map(row => ({ ...row, _count: { _all: row.count, refundedAmount: row.reconciled },
