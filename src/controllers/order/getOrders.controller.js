@@ -5,8 +5,18 @@ const getOrders = async (req, res) => {
   try {
     const orders = await prisma.order.findMany({
       where: { user: { clerkId: req.userId } },
-      orderBy: { createdAt: "desc" },
-      include: { orderItems: { include: { product: true } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: {
+        id: true, order_id: true, status: true, paymentStatus: true, paymentMethod: true,
+        total: true, shippingAddress: true, createdAt: true,
+        orderItems: {
+          orderBy: { id: "asc" },
+          select: {
+            id: true, product_id: true, quantity: true, discountedPrice: true,
+            product: { select: { name: true } },
+          },
+        },
+      },
     });
 
     return res.status(200).json({

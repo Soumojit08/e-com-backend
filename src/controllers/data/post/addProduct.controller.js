@@ -1,5 +1,6 @@
 import { unlink } from "node:fs/promises";
 import prisma from "../../../lib/prisma.js";
+import { invalidateCatalogCache } from "../../../lib/catalogCache.js";
 import { StatusCodes } from "http-status-codes";
 
 const addProduct = async (req, res) => {
@@ -67,6 +68,7 @@ const addProduct = async (req, res) => {
       ? await prisma.products.update({ where: { id: Number(req.params.id), archived: false }, data })
       : await prisma.products.create({ data });
     saved = true;
+    invalidateCatalogCache();
     return res.status(updating ? 200 : 201).json({
       msg: updating ? "Product updated" : "Product added to database",
       product,

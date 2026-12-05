@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import prisma from "../lib/prisma.js";
+import { invalidateCatalogCache } from "../lib/catalogCache.js";
 import { adminOrders, receiveCodPayment, updateOrderStatus } from "../controllers/order/adminOrders.controller.js";
 import controllers from "../controllers/index.controller.js";
 import requireAuth from "../middlewares/requireAuth.js";
@@ -126,6 +127,7 @@ adminProducts.delete("/:id", async (req, res, next) => {
       prisma.cartItem.deleteMany({ where: { productId } }),
       prisma.wishListItem.deleteMany({ where: { productId } }),
     ]);
+    invalidateCatalogCache();
     res.sendStatus(204);
   } catch (error) {
     if (error.code === "P2025") return res.status(404).json({ msg: "Product not found" });

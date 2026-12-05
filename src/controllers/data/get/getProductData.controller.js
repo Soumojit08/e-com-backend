@@ -1,8 +1,20 @@
 import { getTopProducts } from "../../order/topProducts.js";
 import prisma from "../../../lib/prisma.js";
+import { Prisma } from "@prisma/client";
+import { readCatalog } from "../../../lib/catalogCache.js";
 
 function escapeSearch(term) {
   return term.replace(/[\\%_]/g, "\\$&");
+}
+
+function substringMatch(term, pattern) {
+  // An interior match shorter than three characters has no usable trigram.
+  // Use the equivalent unindexed expression to avoid scanning three GIN indexes.
+  if (Array.from(term).length < 3) {
+    return Prisma.sql`((name || '') ILIKE ${pattern} OR (brand || '') ILIKE ${pattern}
+      OR (category || '') ILIKE ${pattern})`;
+  }
+  return Prisma.sql`(name ILIKE ${pattern} OR brand ILIKE ${pattern} OR category ILIKE ${pattern})`;
 }
 
 export async function getProductSuggestions(req, res, next) {
@@ -13,15 +25,15 @@ export async function getProductSuggestions(req, res, next) {
   const prefix = escapeSearch(term) + "%";
   const contains = "%" + prefix;
   try {
-    const data = await prisma.$queryRaw`
+    const data = await readCatalog("suggest:" + term, () => prisma.$queryRaw`
       SELECT id, name, category, image_url, price FROM products
       WHERE archived = false AND price >= 0 AND name IS NOT NULL
-        AND (name ILIKE ${contains} OR brand ILIKE ${contains} OR category ILIKE ${contains})
+        AND ${substringMatch(term, contains)}
       ORDER BY CASE WHEN lower(name) = lower(${term}) THEN 0
                     WHEN name ILIKE ${prefix} THEN 1
                     WHEN name ILIKE ${contains} THEN 2 ELSE 3 END,
                lower(name), id
-      LIMIT 6`;
+      LIMIT 6`, res);
     res.json({ data });
   } catch (error) { next(error); }
 }
@@ -46,37 +58,48 @@ const getProductData = async (req, res) => {
   if (!Number.isSafeInteger(requested) || requested < 1 || !Number.isFinite(min) ||
       (max !== undefined && (!Number.isFinite(max) || max < min))) return res.sendStatus(400);
   const pageSize = 20;
-  const scope = { archived: false, price: { not: null } };
+  const scope = [Prisma.sql`archived = false AND price IS NOT NULL`];
   const category = params.get("department");
-  if (category) scope.category = { equals: category, mode: "insensitive" };
+  if (category) scope.push(Prisma.sql`category ILIKE ${category}`);
   const term = params.get("search")?.trim();
   if (term) {
-    const contains = escapeSearch(term);
-    scope.OR = ["name", "category", "brand"].map(field => ({ [field]: { contains, mode: "insensitive" } }));
+    const pattern = "%" + escapeSearch(term) + "%";
+    scope.push(substringMatch(term, pattern));
   }
-  const where = { AND: [scope, { price: { gte: min, lte: max } }] };
+  const scopeSql = Prisma.join(scope, " AND ");
+  const filters = [scopeSql, Prisma.sql`price >= ${String(min)}::numeric`];
+  if (max !== undefined) filters.push(Prisma.sql`price <= ${String(max)}::numeric`);
   for (const field of ["category", "brand"]) {
     const values = params.getAll(field);
-    if (values.length) where.AND.push({ [field]: { in: values } });
+    if (values.length) filters.push(Prisma.sql`${Prisma.raw(field)} IN (${Prisma.join(values)})`);
   }
   const sort = params.get("sort");
-  const orderBy = sort === "low" || sort === "high"
-    ? [{ price: sort === "low" ? "asc" : "desc" }, { id: "asc" }]
-    : [{ id: sort === "newest" ? "desc" : "asc" }];
+  const orderBy = new Map([
+    ["low", Prisma.sql`price ASC, id ASC`],
+    ["high", Prisma.sql`price DESC, id ASC`],
+    ["newest", Prisma.sql`id DESC`],
+  ]).get(sort) ?? Prisma.sql`id ASC`;
+  const columns = params.get("view") === "card"
+    ? Prisma.sql`id, name, brand, category, price, image_url`
+    : Prisma.sql`id, name, brand, category, price, image_url, archived, rating_count, metadata_specs`;
+  const where = Prisma.join(filters, " AND ");
   try {
-    const result = await prisma.$transaction(async tx => {
-      const total = await tx.products.count({ where });
+    const cacheKey = params.get("view") === "card" ? "shop:" + params.toString() : null;
+    const result = await readCatalog(cacheKey, () => prisma.$transaction(async tx => {
+      const [count] = await tx.$queryRaw`SELECT count(*) AS total FROM products WHERE ${where}`;
+      const total = Number(count.total);
       const pages = Math.max(1, Math.ceil(total / pageSize));
       const page = Math.min(requested, pages);
-      const data = await tx.products.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize });
-      const facets = {};
-      for (const field of ["category", "brand"]) {
-        const rows = await tx.products.groupBy({ by: [field], where: scope });
-        facets[field] = rows.map(row => row[field]).filter(Boolean).sort();
-      }
-      const bounds = await tx.products.aggregate({ where: scope, _max: { price: true } });
-      return { data, total, page, pages, facets, ceiling: Math.max(100000, Math.ceil(Number(bounds._max.price) / 1000) * 1000) };
-    }, { isolationLevel: "RepeatableRead" });
+      const data = await tx.$queryRaw`SELECT ${columns} FROM products WHERE ${where}
+        ORDER BY ${orderBy} LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
+      const [metadata] = await tx.$queryRaw`
+        SELECT array_agg(DISTINCT category) FILTER (WHERE category <> '') AS categories,
+               array_agg(DISTINCT brand) FILTER (WHERE brand <> '') AS brands,
+               max(price) AS maximum
+        FROM products WHERE ${scopeSql}`;
+      const facets = { category: (metadata.categories ?? []).sort(), brand: (metadata.brands ?? []).sort() };
+      return { data, total, page, pages, facets, ceiling: Math.max(100000, Math.ceil(Number(metadata.maximum) / 1000) * 1000) };
+    }, { isolationLevel: "RepeatableRead" }), res);
     res.json({ success: true, ...result });
   } catch (err) {
     res.status(500).json({
