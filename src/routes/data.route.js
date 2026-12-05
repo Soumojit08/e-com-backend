@@ -1,4 +1,5 @@
 import express from "express";
+import { cancelOrder } from "../controllers/order/cancelOrder.controller.js";
 import multer from "multer";
 import fs from "node:fs";
 import path from "node:path";
@@ -147,6 +148,7 @@ router.post("/create-order", requireAuth, controllers.CreateRazorpayOrder);
 router.post("/verify-payment", requireAuth, controllers.VerifyRazorpayPayment);
 router.post("/orders", requireAuth, controllers.PlaceOrder);
 router.get("/orders", requireAuth, controllers.GetOrders);
+router.patch("/orders/:orderId/cancel", requireAuth, cancelOrder);
 
 //wishlist routes
 

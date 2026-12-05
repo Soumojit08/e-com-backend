@@ -1,4 +1,7 @@
 import express from "express";
+import cron from "node-cron";
+import prisma from "./src/lib/prisma.js";
+import { advanceOrders } from "./src/controllers/order/fulfillment.js";
 import dotenv from "dotenv";
 import figlet from "figlet";
 import { clerkMiddleware } from "@clerk/express";
@@ -31,6 +34,14 @@ const PORT = process.env.PORT || 4000;
 
 //Running the server
 app.listen(PORT, async () => {
+  const deliveryJob = cron.schedule("* * * * *", async () => {
+    try {
+      await advanceOrders(prisma);
+    } catch (error) {
+      console.error("Could not update delivery statuses", error);
+    }
+  }, { noOverlap: true });
+  void deliveryJob.execute();
   const text = await figlet.text("Server is running at : " + PORT);
   console.log(text);
 });
