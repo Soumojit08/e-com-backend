@@ -16,10 +16,15 @@ import authRoutes from "./src/routes/auth.routes.js";
 import webHookRoutes from "./src/routes/webhooks.routes.js";
 
 const app = express();
+const frontendOrigin = new URL(process.env.FRONTEND_URL || "https://snoplex.vercel.app").origin;
+const browserOrigins = [frontendOrigin];
+if (process.env.NODE_ENV === "development" || process.env.npm_lifecycle_event === "dev") {
+  browserOrigins.push("http://localhost:5173", "http://127.0.0.1:5173");
+}
 
 //Middlewares
-app.use(cors());
-app.use(clerkMiddleware());
+app.use(cors({ origin: browserOrigins }));
+app.use(clerkMiddleware({ authorizedParties: browserOrigins }));
 app.use("/api/webhooks", webHookRoutes);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
