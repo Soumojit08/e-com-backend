@@ -68,7 +68,7 @@ const addProduct = async (req, res) => {
       ? await prisma.products.update({ where: { id: Number(req.params.id), archived: false }, data })
       : await prisma.products.create({ data });
     saved = true;
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     return res.status(updating ? 200 : 201).json({
       msg: updating ? "Product updated" : "Product added to database",
       product,

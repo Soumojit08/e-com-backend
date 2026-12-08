@@ -1,33 +1,54 @@
-// Only public suggestions and compact storefront pages use this process-local cache.
-const entries = new Map();
-const maxEntries = 128;
-const ttlMs = 10_000;
+import redisClient from "./redis.js";
 
-export function invalidateCatalogCache() {
-  entries.clear();
+const prefix = "ecom:catalog:v1";
+const versionKey = prefix + ":version";
+const pending = new Map();
+
+export async function invalidateCatalogCache() {
+  if (redisClient.isReady) {
+    await redisClient.incr(versionKey).catch(() => {});
+  }
 }
 
 export async function readCatalog(key, load, res) {
-  if (!key || key.length > 512 || process.env.CATALOG_CACHE_DISABLED === "1") {
-    res.set("Server-Timing", 'catalog;desc="bypass"');
+  const timing = state => res.set("Server-Timing", `catalog;desc="${state}"`);
+  if (!key || key.length > 512 || process.env.CATALOG_CACHE_DISABLED === "1" || !redisClient.isReady) {
+    timing("bypass");
     return load();
   }
-  const existing = entries.get(key);
-  if (existing && existing.expires > Date.now()) {
-    res.set("Server-Timing", existing.pending ? 'catalog;desc="shared"' : 'catalog;desc="hit"');
-    return existing.value;
-  }
-  res.set("Server-Timing", 'catalog;desc="miss"');
-  entries.delete(key);
-  if (entries.size >= maxEntries) entries.delete(entries.keys().next().value);
-  const entry = { expires: Date.now() + ttlMs, pending: true, value: Promise.resolve(load()) };
-  entries.set(key, entry);
+
+  let cacheKey;
   try {
-    const result = await entry.value;
-    entry.pending = false;
+    const version = await redisClient.get(versionKey);
+    cacheKey = `${prefix}:${version ?? "0"}:${key}`;
+    const cached = await redisClient.get(cacheKey);
+    if (cached !== null) {
+      const result = JSON.parse(cached);
+      timing("hit");
+      return result;
+    }
+  } catch {
+    timing("bypass");
+    return load();
+  }
+
+  if (pending.has(cacheKey)) {
+    timing("shared");
+    return pending.get(cacheKey);
+  }
+
+  timing("miss");
+  const request = (async () => {
+    const result = await load();
+    if (result != null) {
+      await redisClient.set(cacheKey, JSON.stringify(result), { EX: 10 }).catch(() => {});
+    }
     return result;
-  } catch (error) {
-    if (entries.get(key) === entry) entries.delete(key);
-    throw error;
+  })();
+  pending.set(cacheKey, request);
+  try {
+    return await request;
+  } finally {
+    pending.delete(cacheKey);
   }
 }

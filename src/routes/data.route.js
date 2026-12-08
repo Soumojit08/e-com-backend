@@ -127,7 +127,7 @@ adminProducts.delete("/:id", async (req, res, next) => {
       prisma.cartItem.deleteMany({ where: { productId } }),
       prisma.wishListItem.deleteMany({ where: { productId } }),
     ]);
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.sendStatus(204);
   } catch (error) {
     if (error.code === "P2025") return res.status(404).json({ msg: "Product not found" });

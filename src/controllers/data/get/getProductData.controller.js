@@ -40,7 +40,7 @@ export async function getProductSuggestions(req, res, next) {
 
 export async function getTopPurchasedProduct(_req, res, next) {
   try {
-    const ranking = await getTopProducts(prisma);
+    const ranking = await readCatalog("top-purchased", () => getTopProducts(prisma), res);
     const products = ranking.filter(product => !product.archived && Number(product.price) > 0);
     res.json({ data: products.map(({ id, name, category, price, image_url }) => ({
       id, name, category, price, image_url,
@@ -84,7 +84,10 @@ const getProductData = async (req, res) => {
     : Prisma.sql`id, name, brand, category, price, image_url, archived, rating_count, metadata_specs`;
   const where = Prisma.join(filters, " AND ");
   try {
-    const cacheKey = params.get("view") === "card" ? "shop:" + params.toString() : null;
+    const cacheKey = "shop:" + JSON.stringify([
+      requested, min, max, category, term, sort, params.get("view") === "card",
+      params.getAll("category").sort(), params.getAll("brand").sort(),
+    ]);
     const result = await readCatalog(cacheKey, () => prisma.$transaction(async tx => {
       const [count] = await tx.$queryRaw`SELECT count(*) AS total FROM products WHERE ${where}`;
       const total = Number(count.total);
