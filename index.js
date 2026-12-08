@@ -7,6 +7,7 @@ import figlet from "figlet";
 import { clerkMiddleware } from "@clerk/express";
 import cors from "cors";
 import path from "node:path";
+import redisClient from "./src/lib/redis.js";
 
 dotenv.config();
 
@@ -16,11 +17,11 @@ import authRoutes from "./src/routes/auth.routes.js";
 import webHookRoutes from "./src/routes/webhooks.routes.js";
 
 const app = express();
-const frontendOrigin = new URL(process.env.FRONTEND_URL || "https://snoplex.vercel.app").origin;
-const browserOrigins = [frontendOrigin];
-if (process.env.NODE_ENV === "development" || process.env.npm_lifecycle_event === "dev") {
-  browserOrigins.push("http://localhost:5173", "http://127.0.0.1:5173");
-}
+const browserOrigins = (
+  process.env.NODE_ENV === "production"
+    ? [process.env.FRONTEND_URL]
+    : [process.env.DEV_FRONTEND_URL, process.env.DEV_BACKEND_URL]
+).map(url => new URL(url).origin);
 
 //Middlewares
 app.use(cors({ origin: browserOrigins }));
@@ -28,7 +29,10 @@ app.use(clerkMiddleware({ authorizedParties: browserOrigins }));
 app.use("/api/webhooks", webHookRoutes);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use("/uploads", express.static(path.resolve(process.cwd(), "public", "uploads")));
+app.use(
+  "/uploads",
+  express.static(path.resolve(process.cwd(), "public", "uploads")),
+);
 
 //Routes
 app.use("/api", dataRoutes);
@@ -39,12 +43,15 @@ const PORT = process.env.PORT || 4000;
 
 //Running the server
 app.listen(PORT, async () => {
+  void redisClient.connect().catch((error) => {
+    console.error("Redis connection failed", error.message);
+  });
   const deliveryJob = cron.schedule("* * * * *", async () => {
-    try {
-      await advanceOrders(prisma);
-    } catch (error) {
-      console.error("Could not update delivery statuses", error);
-    }
+      try {
+        await advanceOrders(prisma);
+      } catch (error) {
+        console.error("Could not update delivery statuses", error);
+      }
   }, { noOverlap: true });
   void deliveryJob.execute();
   const text = await figlet.text("Server is running at : " + PORT);
